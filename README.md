@@ -1,4 +1,3 @@
-# Eve-Capsuleer-Operations
 # Capsuleer Operations — installation
 
 This source package contains the current dashboard: Ratting, Mining, PI diagrams, Industry, Projects, Fueling, and monthly Fueling Reports. It includes SQL migrations, the locked dependency list, and static EVE catalogs. It does not include account connections, saved projects/runs, inventory, database files, or credentials.
@@ -101,4 +100,3 @@ This is a Cloudflare Workers/D1 application, not static HTML and not a turnkey V
 For a local backup, stop the server and securely back up .env and .wrangler/state together. Hosted Sites backups require its database export/backup facilities plus the encryption key; the source ZIP is not a data backup.
 
 For redistribution, send this clean source ZIP. Never include .env, .dev.vars, .wrangler, .sites-runtime, node_modules, Git credentials, or exported user data. Keep bundled third-party license notices. No blanket license for the application is granted by this package; arrange any redistribution rights with its owner. EVE Online names and data belong to CCP and their use remains subject to CCP's applicable terms.
-

@@ -1,0 +1,4 @@
+Capsuleer Operations
+Packaged: 2026-11-27
+Source commit: 643fd668be579950343bd37b264e9389cf36a802
+Distribution changes: removed original Site identity and owner configuration; added local setup and installation documentation. No user database or credentials included.

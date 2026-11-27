@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeFleet,type FleetSnapshot} from './fleet.ts';
+import {newFuelRun,validateFuelRun} from './fueling.ts';
+const run=()=>({...newFuelRun(),name:'Test',start:'2026-11-27T10:00:00Z',members:['Manual'],entries:[]});
+const first: FleetSnapshot={fleetId:1,observedAt:'2026-11-27T10:10:00Z',members:[{id:1,name:'Adam',joined:'2026-11-27T09:00:00Z'}]};
+test('import merges and deduplicates, clips join time, preserves manual members',()=>{const a=mergeFleet(run(),first);assert.deepEqual(a.members,['Manual','Adam']);assert.equal(a.attendance[0].start,'2026-11-27T10:00:00.000Z');const b=mergeFleet({...run(),...a},first);assert.equal(b.members.length,2);assert.equal(b.attendance.length,1);});
+test('observed departures are estimates, persist through validation, manual leave is preserved',()=>{const a=mergeFleet(run(),first);const next={...first,observedAt:'2026-11-27T10:11:00Z',members:[]};const b=mergeFleet({...run(),...a},next,first);assert.equal(b.attendance[0].estimatedEnd,true);assert.equal(validateFuelRun({...run(),...b}).attendance?.[0].estimatedEnd,true);const manual={...run(),...a,attendance:[{member:'Adam',start:run().start,end:'2026-11-27T10:09:00Z'}]};assert.equal(mergeFleet(manual,next,first).attendance[0].end,manual.attendance[0].end);});
+test('no departure without previous successful observation, changed fleet and ended run reject',()=>{const a=mergeFleet(run(),first);assert.equal(mergeFleet({...run(),...a},{...first,members:[]}).attendance[0].end,'');assert.throws(()=>mergeFleet(run(),{...first,fleetId:2},first));assert.throws(()=>mergeFleet({...run(),end:first.observedAt},first));});
+test('rejoins flag manual review without silently inflating hours',()=>{const r={...run(),attendance:[{member:'Adam',start:run().start,end:first.observedAt}]};const m=mergeFleet({...r,members:['Adam']},first);assert.deepEqual(m.rejoined,['Adam']);assert.equal(m.attendance[0].end,first.observedAt);});

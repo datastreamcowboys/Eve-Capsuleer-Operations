@@ -1,0 +1,27 @@
+import {env} from 'cloudflare:workers';
+import {getChatGPTUser} from '@/app/chatgpt-auth';
+export const runtime=()=>env as unknown as {DB:D1Database;EVE_CLIENT_ID:string;APP_ORIGIN:string;TOKEN_ENCRYPTION_KEY:string};
+export function db(){if(!runtime().DB)throw Error('Database unavailable');return runtime().DB;}
+export async function owner(){const user=await getChatGPTUser();if(!user)throw Error('Please sign in to this private workspace.');return user.userId;}
+export function sameOrigin(request:Request){const origin=request.headers.get('Origin');if(!origin||origin!==new URL(request.url).origin)throw Error('Invalid request origin.');}
+const enc=new TextEncoder(),dec=new TextDecoder();
+function base64(bytes:Uint8Array){return btoa(String.fromCharCode(...bytes));}
+function unbase64(s:string){return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
+async function key(){const secret=runtime().TOKEN_ENCRYPTION_KEY;if(!secret)throw Error('Secure storage is not configured yet.');return crypto.subtle.importKey('raw',unbase64(secret),{name:'AES-GCM'},false,['encrypt','decrypt']);}
+export async function seal(value:unknown){const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(),enc.encode(JSON.stringify(value)));return base64(iv)+'.'+base64(new Uint8Array(cipher));}
+export async function unseal<T>(value:string):Promise<T>{const [iv,cipher]=value.split('.');return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unbase64(iv)},await key(),unbase64(cipher))));}
+export const random=()=>base64(crypto.getRandomValues(new Uint8Array(32))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+export async function challenge(s:string){return base64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');}
+export const scopes=['esi-wallet.read_character_wallet.v1','esi-planets.manage_planets.v1','esi-industry.read_character_jobs.v1','esi-assets.read_assets.v1','esi-characters.read_blueprints.v1','esi-fleets.read_fleet.v1','esi-industry.read_character_mining.v1'];
+export type Tokens={access_token:string;refresh_token:string;expires:number};
+export type Character={owner:string;id:number;name:string;tokens:string};
+export async function settings(user:string){return db().prepare('SELECT client,secret FROM settings WHERE owner=?').bind(user).first<{client:string;secret:string}>();}
+export async function tokenRequest(user:string,params:Record<string,string>){const s=await settings(user);if(!s)throw Error('Save your EVE application first.');const secret=await unseal<string>(s.secret);const r=await fetch('https://login.eveonline.com/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Authorization:'Basic '+btoa(s.client+':'+secret)},body:new URLSearchParams(params),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('EVE authorization failed. Check your application settings or reconnect the character.');const t=await r.json() as Tokens&{expires_in:number};return {...t,expires:Date.now()+t.expires_in*1000};}
+export async function access(character:Character){let t=await unseal<Tokens>(character.tokens);if(t.expires<Date.now()+60000){t=await tokenRequest(character.owner,{grant_type:'refresh_token',refresh_token:t.refresh_token});await db().prepare('UPDATE characters SET tokens=? WHERE owner=? AND id=?').bind(await seal(t),character.owner,character.id).run();}return t.access_token;}
+export async function verifyToken(token:string,clientId:string){
+ const parts=token.split('.');if(parts.length!==3)throw Error('Invalid EVE token');const decode=(v:string)=>JSON.parse(dec.decode(unbase64(v.replaceAll('-','+').replaceAll('_','/'))));const header=decode(parts[0]),claims=decode(parts[1]);if(header.alg!=='RS256')throw Error('Unexpected EVE token algorithm');
+ const response=await fetch('https://login.eveonline.com/oauth/jwks',{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('EVE token verification unavailable');const jwks=await response.json() as {keys:(JsonWebKey&{kid:string})[]};const jwk=jwks.keys.find(k=>k.kid===header.kid);if(!jwk)throw Error('Unknown EVE signing key');const k=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',k,unbase64(parts[2].replaceAll('-','+').replaceAll('_','/')),enc.encode(parts[0]+'.'+parts[1])))throw Error('EVE token signature invalid');
+ if(!['login.eveonline.com','https://login.eveonline.com'].includes(claims.iss)||claims.exp*1000<Date.now()||(claims.nbf&&claims.nbf*1000>Date.now()+30000))throw Error('EVE token expired or invalid');const aud=Array.isArray(claims.aud)?claims.aud:[claims.aud];if(!aud.includes('EVE Online')||!aud.includes(clientId)||claims.azp&&claims.azp!==clientId)throw Error('EVE token audience invalid');if(!/^CHARACTER:EVE:\d+$/.test(claims.sub))throw Error('Invalid character identity');const granted=Array.isArray(claims.scp)?claims.scp:String(claims.scp||'').split(' ');if(!scopes.every(s=>granted.includes(s)))throw Error('Required EVE permissions were not granted');return {id:Number(claims.sub.split(':')[2]),name:String(claims.name)};
+}
+export function json(value:unknown,status=200){return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
+export function failure(e:unknown){return json({error:e instanceof Error?e.message:'Request failed. Please try again.'},400);}

@@ -1,0 +1,2 @@
+import {db,owner,settings,runtime,json,failure} from '@/lib/server';
+export async function GET(){try{const user=await owner();const s=await settings(user);const pilots=(await db().prepare('SELECT id,name FROM characters WHERE owner=? ORDER BY name').bind(user).all()).results;const saved=await db().prepare('SELECT data FROM snapshots WHERE owner=?').bind(user).first<{data:string}>();return json({configured:!!s,clientId:s?.client||runtime().EVE_CLIENT_ID,pilots,snapshot:saved?JSON.parse(saved.data):null});}catch(e){return failure(e);}}

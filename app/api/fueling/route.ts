@@ -1,0 +1,7 @@
+import {db,owner,sameOrigin,json,failure} from '@/lib/server';
+import {validateFuelRun} from '@/lib/fueling';
+export async function GET(){try{const user=await owner();const rows=(await db().prepare('SELECT data FROM fueling_runs WHERE owner=? ORDER BY updated DESC').bind(user).all<{data:string}>()).results;return json(rows.map(r=>JSON.parse(r.data)));}catch(e){return failure(e);}}
+export async function POST(request:Request){try{sameOrigin(request);const user=await owner();const body=await request.text();if(body.length>500000)throw Error('Fueling run is too large.');const r=validateFuelRun(JSON.parse(body));const saved={...r,id:r.id||crypto.randomUUID(),revision:r.revision+1};
+ if(r.id){const result=await db().prepare('UPDATE fueling_runs SET data=?,revision=?,updated=? WHERE owner=? AND id=? AND revision=?').bind(JSON.stringify(saved),saved.revision,Date.now(),user,r.id,r.revision).run();if(!result.meta.changes)return json({error:'This run changed in another window. Your edits are still here; reload saved runs before applying them again.'},409);}
+ else{const n=await db().prepare('SELECT count(*) AS n FROM fueling_runs WHERE owner=?').bind(user).first<{n:number}>();if((n?.n||0)>=500)throw Error('Maximum 500 saved fueling runs.');await db().prepare('INSERT INTO fueling_runs(owner,id,data,revision,updated) VALUES(?,?,?,?,?)').bind(user,saved.id,JSON.stringify(saved),saved.revision,Date.now()).run();}return json(saved);
+ }catch(e){return failure(e);}}

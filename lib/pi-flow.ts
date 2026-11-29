@@ -1,6 +1,6 @@
 import type {Colony} from './model';
 export type PiCatalog={types:Record<string,{name:string;tier:number}>;recipes:Record<string,{cycle:number;inputs:number[][];outputs:number[][]}>};
-export function planetFlow(colony:Colony,catalog:PiCatalog){
+export function planetFlow(colony:Colony,catalog:PiCatalog,now?:number){
  const nodes=new Map<number,{id:number;name:string;tier:number;stored:number;available:number;demand:number;output:number;factories:number;missingRoute:boolean;sources:Set<number>}>();
  const get=(id:number,name?:string)=>{if(!nodes.has(id))nodes.set(id,{id,name:catalog.types[id]?.name||name||`Type ${id}`,tier:catalog.types[id]?.tier??5,stored:0,available:0,demand:0,output:0,factories:0,missingRoute:false,sources:new Set()});return nodes.get(id)!;};
  const edges=new Map<string,{from:number;to:number}>();let unknown=0;
@@ -13,5 +13,6 @@ export function planetFlow(colony:Colony,catalog:PiCatalog){
  }
  if(!colony.facilities)for(const p of colony.products)get(p.typeId,p.name).stored=p.stored;
  for(const n of nodes.values())for(const f of colony.facilities||[])if(n.sources.has(f.id))n.available+=f.inventory.filter(i=>i.typeId===n.id).reduce((s,i)=>s+i.amount,0);
- return {nodes:[...nodes.values()].map(n=>({...n,hours:n.demand>0?n.available/n.demand:null,low:n.demand>0&&n.available/n.demand<6})).sort((a,b)=>a.tier-b.tier||a.name.localeCompare(b.name)),edges:[...edges.values()],unknown};
+ const basis=Date.parse(colony.updated),elapsed=now!==undefined&&Number.isFinite(basis)?Math.max(0,(now-basis)/3600000):0;
+ return {elapsed,nodes:[...nodes.values()].map(n=>{const snapshotHours=n.demand>0?n.available/n.demand:null;const hours=snapshotHours===null?null:Math.max(0,snapshotHours-elapsed);return {...n,snapshotHours,hours,low:hours!==null&&hours<6};}).sort((a,b)=>a.tier-b.tier||a.name.localeCompare(b.name)),edges:[...edges.values()],unknown};
 }

@@ -4,7 +4,7 @@ import type {Facility} from './pi';
 export type Pilot = {id:number; name:string};
 export type Payment = {id:number; pilot:number; date:string; amount:number; kind:string};
 export type Product = {name:string; typeId:number; daily:number; stored:number};
-export type Colony = {facilities?:Facility[];fetched?:string;id:number; pilot:number; name:string; type:string; products:Product[]; extractors:{name:string; expires:string; remaining:number}[]; updated:string};
+export type Colony = {inventoryUnchanged?:boolean;esi?:{lastModified:string|null;expires:string|null;date:string|null};facilities?:Facility[];fetched?:string;id:number; pilot:number; name:string; type:string; products:Product[]; extractors:{name:string; expires:string; remaining:number}[]; updated:string};
 export type Job = {id:number; pilot:number; blueprint:string; activity:number; runs:number; start:string; end:string; status:string; facility:string};
 export type Snapshot = {mining?:MiningRecord[];miningUpdated?:Record<string,string>;pilots:Pilot[]; payments:Payment[]; colonies:Colony[]; jobs:Job[]; errors:string[]; updated:string|null};
 export const activities:Record<number,string>={1:'Build',3:'Research · TE',4:'Research · ME',5:'Copy',8:'Invention'};

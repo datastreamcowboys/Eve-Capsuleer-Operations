@@ -1,4 +1,4 @@
 Capsuleer Operations
-Updated: 2026-11-30
-Source commit: d1ebc95f983bc4368b378ad7c759ed13ebcaa5d5
+Updated: 2026-12-02
+Source commit: 2923c9d770fd144c57971e922e1bf6e43fe29f04
 Distribution changes: removed original Site identity and owner configuration; added local setup and installation documentation. No user database or credentials included.
